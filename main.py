@@ -389,19 +389,46 @@ def solve(case):
 
 
 # --- file in / file out ---------------------------------------------------
+def _case_dirs():
+    """Where the case file lives and where the answer goes.
+
+    The grading sandbox mounts them at /input and /output. The kit's
+    process driver (grade-local --driver process) instead stages each case
+    in a temp dir and names it in MAKEFUN_INPUT_DIR / MAKEFUN_OUTPUT_DIR.
+    Prefer the environment dirs when they hold a case; fall back to the
+    mounts.
+    """
+    in_dir = os.environ.get("MAKEFUN_INPUT_DIR") or "/input"
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
+    try:
+        names = sorted(f for f in os.listdir(in_dir) if f.endswith(".in"))
+    except OSError:
+        names = []
+    if not names and in_dir != "/input":
+        try:
+            names = sorted(f for f in os.listdir("/input")
+                           if f.endswith(".in"))
+        except OSError:
+            names = []
+        if names:
+            in_dir = "/input"
+    if not names:
+        raise SystemExit("no .in file in the input dir")
+    return in_dir, out_dir, names[0]
+
+
 def main(argv):
+    out_dir_default = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
     if len(argv) >= 3:
         in_path, out_path = argv[1], argv[2]
     elif len(argv) == 2:
         in_path = argv[1]
         out_path = None
     else:
-        in_dir = "/input"
-        names = sorted(f for f in os.listdir(in_dir) if f.endswith(".in"))
-        if not names:
-            raise SystemExit("no .in file in /input")
-        in_path = os.path.join(in_dir, names[0])
+        in_dir, out_dir, name = _case_dirs()
+        in_path = os.path.join(in_dir, name)
         out_path = None
+        out_dir_default = out_dir
     with open(in_path, "r", encoding="utf-8") as f:
         case = json.load(f)
     result = solve(case)
@@ -409,7 +436,7 @@ def main(argv):
         case_id = os.path.basename(in_path)
         if case_id.endswith(".in"):
             case_id = case_id[:-3]
-        out_path = os.path.join("/output", case_id + ".out")
+        out_path = os.path.join(out_dir_default, case_id + ".out")
     parent = os.path.dirname(out_path)
     if parent:
         os.makedirs(parent, exist_ok=True)
